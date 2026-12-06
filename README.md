@@ -9,6 +9,8 @@ looking. The glasses' own head tracking drives it.
 - **Glasses:** a model of the glasses straddles the panel, facing you, and turns with the wearer's head like a
   mirror. It uses a display rig.
 
+**Live page:** https://joehillthunder.github.io/displayxr-xreal-live/. It connects to a bridge on `localhost:8790`. With no bridge, it runs a simulated head sweep after 3 s (labelled as simulated; `?sim=0` turns that off).
+
 It runs in the **DisplayXR Browser** (inline 3D, `@displayxr/inline3d` 1.60.1, vendored in `web/js/`). Any
 other browser gets a flat 2D view.
 
@@ -56,6 +58,6 @@ glasses themselves.
 |---|---|
 | XREAL One IMU over the network link | verified: 999 Hz, real unit 3318:0438 |
 | Wearer's view, woven on Leia SR (Windows, 8K panel) | verified: `firstWoven`, runtime lease `weave: render`; a wearer confirmed all three rotation directions |
-| Glasses view | renders; not yet checked by a wearer |
+| Glasses view | renders, mirrored correctly (checked in 2D with the simulated head); not yet checked by a wearer |
 | Android (DisplayXR Browser over LAN) | not tried: no Android device was attached |
 | Glasses video | the glasses were on a data-only port (no DisplayPort alt mode), so Windows saw no XREAL monitor. To show anything *in* the glasses, use a USB-C port with DisplayPort (this PC's USB4 port) |

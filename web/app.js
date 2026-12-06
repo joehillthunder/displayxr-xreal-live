@@ -61,6 +61,7 @@ function connect() {
     const m = JSON.parse(e.data);
     lastMsg = performance.now();
     head.hz = m.hz; head.status = m.status;
+    if (simActive) { simActive = false; head.needCenter = true; }
     if (m.ready) applyPose(m.q);
   };
   ws.onclose = () => { ws = null; setTimeout(connect, 1500); };
@@ -71,8 +72,8 @@ setInterval(() => {
   const el = $('conn');
   const fresh = performance.now() - lastMsg < 1000;
   if (!fresh) {
-    el.className = 'pill bad';
-    el.textContent = `bridge: not connected (${wsUrl.replace('ws://', '')})`;
+    el.className = simActive ? 'pill warn' : 'pill bad';
+    el.textContent = simActive ? 'simulated head (no XREAL bridge)' : `bridge: not connected (${wsUrl.replace('ws://', '')})`;
     $('bridgeBar').hidden = false;
   } else if (($('bridgeBar').hidden = true) && (head.status === 'streaming' || head.status === 'simulated head')) {
     el.className = 'pill ok';
@@ -82,6 +83,22 @@ setInterval(() => {
     el.textContent = `XREAL: ${head.status}`;
   }
 }, 500);
+// No bridge (a visitor without glasses, e.g. from the HQ homepage): after 3 s, a slow
+// simulated head sweep keeps the view alive, labelled as simulated. Bridge data takes over at once.
+const SIM_START = performance.now();
+let simActive = false;
+setInterval(() => {
+  const fresh = performance.now() - lastMsg < 1000;
+  simActive = !fresh && performance.now() - SIM_START > 3000 && params.get('sim') !== '0';
+  if (!simActive) return;
+  const t = performance.now() / 1000;
+  const yaw = 0.9 * Math.sin(t * 0.35), pitch = 0.18 * Math.sin(t * 0.27), roll = 0.06 * Math.sin(t * 0.5);
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
+  head.needCenter = false;
+  head.zero.identity();
+  applyPose([q.x, q.y, q.z, q.w]);
+}, 16);
+
 $('bridgeGo').onclick = () => {
   const v = $('bridgeAddr').value.trim();
   if (!v) return;
