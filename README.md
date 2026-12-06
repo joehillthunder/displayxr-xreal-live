@@ -67,10 +67,15 @@ javac -d out android/src/com/displayxr/xreallive/core/*.java android/desktop-tes
 java -cp out DesktopMain --web web --seconds 10      # or --sim
 ```
 
-**Not yet tried on an Android device** (none was available). The open question is whether the device's kernel
-and Android bring up the One's USB NCM function as a network with an address. If the status screen shows the
-glasses on USB but no `169.254.2.x` network, that is the cause. The fallback would be to talk NCM from the app over
-the USB host API.
+**Verified on a Leia tablet** (nubia Pad 3D II, Android 13). With the XREAL One in the tablet's USB-C port, Android
+brings the glasses up as `eth0` (169.254.2.10, with DHCP from the glasses). The app binds to that network and streams at
+1000 Hz, and the page is woven in the DisplayXR Browser.
+
+**nubia/ZTE power manager:** it freezes background apps about a minute after they leave the screen, even with a
+foreground service, and that freezes the live view. Set *App info > Battery > Battery optimization > Background
+running* to **Allowed** once. The app's **Background settings** button opens that page. Opening the app starts the
+bridge, and so does plugging in the glasses (USB_DEVICE_ATTACHED). The tablet has one USB-C port, so read
+diagnostics afterwards with `adb logcat -s XrealLive`.
 
 ## How the head tracking works
 
@@ -98,5 +103,5 @@ glasses themselves.
 | Wearer's view, woven on Leia SR (Windows, 8K panel) | verified: `firstWoven`, runtime lease `weave: render`; a wearer confirmed all three rotation directions |
 | Glasses view | renders, mirrored correctly (checked in 2D with the simulated head); not yet checked by a wearer |
 | Android (DisplayXR Browser over LAN) | not tried: no Android device was attached |
-| Android app, glasses on the device (`android/`) | builds (APK 0.6 MB, SDK 36 tools). Its core (parser, fusion, HTTP/WebSocket) verified on this PC against the real glasses: 1000 Hz, tilt matches the Python bridge, page and `/ws` at 120 Hz. Not yet run on a device |
+| Android app, glasses on the device (`android/`) | verified on a nubia Pad 3D II: glasses on `eth0`, IMU at 1000 Hz, page woven. Needs *Background running: Allowed* on nubia |
 | Glasses video | the glasses were on a data-only port (no DisplayPort alt mode), so Windows saw no XREAL monitor. To show anything *in* the glasses, use a USB-C port with DisplayPort (this PC's USB4 port) |
