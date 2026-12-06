@@ -37,7 +37,9 @@ New-Item -ItemType Directory -Force "$out\classes", "$out\dex" | Out-Null
 
 # 1. manifest -> unsigned apk (assets are added in step 3: aapt2 -A on Windows stores them with
 #    backslash paths, which AssetManager cannot open)
-& "$($bt.FullName)\aapt2.exe" link -o "$out\base.apk" --manifest "$here\AndroidManifest.xml" -I $androidJar
+& "$($bt.FullName)\aapt2.exe" compile --dir "$here\res" -o "$out\res.zip"
+if ($LASTEXITCODE) { throw 'aapt2 compile failed' }
+& "$($bt.FullName)\aapt2.exe" link -o "$out\base.apk" --manifest "$here\AndroidManifest.xml" -I $androidJar "$out\res.zip"
 if ($LASTEXITCODE) { throw 'aapt2 link failed' }
 
 # 2. java -> classes -> dex

@@ -80,9 +80,31 @@ public final class MainActivity extends Activity {
         stop.setOnClickListener(v -> stopService(new Intent(this, BridgeService.class)));
         open.setOnClickListener(v -> openLiveView());
 
+        // The bridge runs whenever the app is opened: after a reboot the service is gone, and a
+        // page left open in the browser would otherwise wait on a bridge nobody restarted.
+        if (BridgeService.instance == null) startBridge();
+        if (isGlassesAttach(getIntent())) moveTaskToBack(true);
+
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
         }
+    }
+
+    /**
+     * Glasses plugged in while the app is open (singleTask): restart the IMU reader so it retries
+     * now, and step aside so the live view in the browser stays in front.
+     */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (isGlassesAttach(intent)) {
+            BridgeService s = BridgeService.instance;
+            if (s == null || s.state == null || !"simulated".equals(s.state.model)) startBridge();
+            moveTaskToBack(true);
+        }
+    }
+
+    private static boolean isGlassesAttach(Intent i) {
+        return i != null && "android.hardware.usb.action.USB_DEVICE_ATTACHED".equals(i.getAction());
     }
 
     private void startBridge() {
