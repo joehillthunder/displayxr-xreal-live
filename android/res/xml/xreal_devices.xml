@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- XREAL glasses (USB vendor 0x3318): Android offers to open the app when they are plugged in. -->
+<resources>
+    <usb-device vendor-id="13080" />
+</resources>
