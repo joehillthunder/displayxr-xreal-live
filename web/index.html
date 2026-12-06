@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XREAL Live View — DisplayXR</title>
+<style>
+  :root{color-scheme:dark}
+  html,body{margin:0;background:#262b35;color:#e8ebf1;font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:22px 18px 40px}
+  h1{font-size:24px;margin:0}
+  .sub{opacity:.7;margin:2px 0 14px}
+  /* The canvas stays visually bare: the weave splits its rect into the two eyes. */
+  .stagewrap{position:relative}
+  #stage{display:block;width:100%;aspect-ratio:16/9;touch-action:none}
+  .cover{position:absolute;inset:0;background:#262b35}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+  button{font:inherit;background:#3a4252;color:#e8ebf1;border:1px solid #556078;border-radius:8px;padding:6px 14px;cursor:pointer}
+  button.on{background:#4a6fd8;border-color:#6d8cf0}
+  .pill{padding:4px 10px;border-radius:999px;background:#323947;font-size:13px}
+  .ok{color:#6ee7a0}.warn{color:#fbbf24}.bad{color:#f87171}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:10px;font-size:14px;opacity:.85}
+  code{background:#0003;padding:1px 5px;border-radius:4px}
+  #heading{font-variant-numeric:tabular-nums}
+  input[type=text]{font:inherit;background:#1d2129;color:#e8ebf1;border:1px solid #556078;border-radius:6px;padding:4px 8px;width:220px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>XREAL Live View</h1>
+  <p class="sub">Live view, in glasses-free 3D on the Leia SR display, of where the person wearing XREAL One glasses is looking. The glasses' own head tracking drives it.</p>
+
+  <div class="bar">
+    <button id="mView" class="on" title="1">Wearer's view</button>
+    <button id="mGlasses" title="2">Glasses</button>
+    <button id="recenter" title="R">Recenter (R)</button>
+    <span class="pill" id="conn">bridge: connecting…</span>
+    <span class="pill" id="heading">—</span>
+    <span class="pill" id="weave">detecting 3D…</span>
+  </div>
+
+  <div class="stagewrap"><canvas id="stage"></canvas><div class="cover" id="cover"></div></div>
+
+  <div class="bar" id="bridgeBar" hidden>
+    <span>Bridge</span><input type="text" id="bridgeAddr" placeholder="192.168.1.20:8790"><button id="bridgeGo">Connect</button>
+  </div>
+
+  <div class="grid">
+    <div><b>Wearer's view</b>: the camera is the wearer's head. It turns and tilts with the glasses, and the virtual screen in front of you stays anchored where the XREAL One pins it.</div>
+    <div><b>Glasses</b>: a model of the glasses, facing you, that turns with the wearer's head. It's a mirror, as if the wearer were facing the display.</div>
+    <div><b>Setup</b>: plug the glasses into this PC and run <code>python bridge/xreal_bridge.py</code>. On Android, open the address the bridge prints, in the DisplayXR Browser.</div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
+  "@displayxr/inline3d": "./js/inline3d.js",
+  "@displayxr/inline3d/three": "./js/inline3d-three.js"
+} }
+</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
