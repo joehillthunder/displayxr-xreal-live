@@ -30,9 +30,47 @@ serves the page, so a phone or tablet on the same network opens the LAN address 
 `http://192.168.1.20:8790/`. The glasses stay plugged into the PC. The page has to come from the bridge, not from
 an `https://` site: an https page may not open `ws://` to a LAN address.
 
-**Glasses plugged into the Android device itself** needs code on the device that reads their IMU. The One brings up
-the same USB network link there, so the reader in `bridge/` and the DisplayXR glasses plug-in's `xreal-one`
-backend (plain sockets) both port over. It has not been built or tried on Android yet.
+### Glasses plugged into a Leia SR Android device
+
+`android/` is a small app, **XREAL Live View** (`com.displayxr.xreallive`). It does on the device what the Python
+bridge does on Windows:
+
+- it reads the One's IMU stream over the USB network link, with the same frame parser and Mahony fusion;
+- it serves this repo's `web/` page, packed into the APK, plus the same `/ws` and `/status` on `http://localhost:8790/`.
+
+The page needs no changes. **Open live view** opens it in the DisplayXR Browser, which weaves it on the device's SR
+panel.
+
+1. Install the DisplayXR Browser for Android and `android/build/xreal-live-view.apk`.
+2. Plug the XREAL One into the device, open **XREAL Live View**, and tap **Start**, then **Open live view**.
+3. The status screen shows what the device sees: XREAL on USB, its networks and interfaces, and which network the
+   IMU socket went out on. **Simulated head** tests the page with no glasses.
+
+Android keeps a routing table per network, so the app binds the IMU socket to the glasses' network. It picks the
+one with an address or route in `169.254.2.0/24`, then any Ethernet or USB network, then the default route. It also
+requests Ethernet and USB networks so the system keeps them up. three.js still comes from jsDelivr, so the device
+needs internet access the first time.
+
+Build it with the plain SDK tools (no Gradle). The script finds Unity's bundled Android SDK and JDK, or uses
+`ANDROID_HOME` and `JAVA_HOME`:
+
+```
+pwsh android/build.ps1            # -> android/build/xreal-live-view.apk
+pwsh android/build.ps1 -Install   # and adb install -r
+```
+
+`android/src/.../core/` is plain Java with no Android APIs. `android/desktop-test/DesktopMain.java` runs it on a PC
+against real glasses (on port 8791, so it does not collide with the Python bridge):
+
+```
+javac -d out android/src/com/displayxr/xreallive/core/*.java android/desktop-test/DesktopMain.java
+java -cp out DesktopMain --web web --seconds 10      # or --sim
+```
+
+**Not yet tried on an Android device** (none was available). The open question is whether the device's kernel
+and Android bring up the One's USB NCM function as a network with an address. If the status screen shows the
+glasses on USB but no `169.254.2.x` network, that is the cause. The fallback would be to talk NCM from the app over
+the USB host API.
 
 ## How the head tracking works
 
@@ -60,4 +98,5 @@ glasses themselves.
 | Wearer's view, woven on Leia SR (Windows, 8K panel) | verified: `firstWoven`, runtime lease `weave: render`; a wearer confirmed all three rotation directions |
 | Glasses view | renders, mirrored correctly (checked in 2D with the simulated head); not yet checked by a wearer |
 | Android (DisplayXR Browser over LAN) | not tried: no Android device was attached |
+| Android app, glasses on the device (`android/`) | builds (APK 0.6 MB, SDK 36 tools). Its core (parser, fusion, HTTP/WebSocket) verified on this PC against the real glasses: 1000 Hz, tilt matches the Python bridge, page and `/ws` at 120 Hz. Not yet run on a device |
 | Glasses video | the glasses were on a data-only port (no DisplayPort alt mode), so Windows saw no XREAL monitor. To show anything *in* the glasses, use a USB-C port with DisplayPort (this PC's USB4 port) |
