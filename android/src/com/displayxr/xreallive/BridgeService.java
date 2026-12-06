@@ -54,6 +54,7 @@ public final class BridgeService extends Service {
             source = new XrealOneReader(state, net);
         }
         startThread(source, "xreal-source");
+        startThread(this::logLoop, "xreal-log");
         AssetManager am = getAssets();
         server = new PoseServer(state, rel -> readAsset(am, "web/" + rel), InetAddress.getLoopbackAddress(), PORT, 120);
         try {
@@ -63,6 +64,33 @@ public final class BridgeService extends Service {
             error = "port " + PORT + " is busy: " + e.getMessage();
         }
         return START_STICKY;
+    }
+
+    /**
+     * Writes status changes, a 10 s heartbeat and the USB/network picture to logcat (tag XrealLive), so a
+     * run with the glasses in the device's only USB port can be read back over adb afterwards.
+     */
+    private void logLoop() {
+        PoseState st = state;
+        String last = "";
+        long lastBeat = 0;
+        String lastDiag = "";
+        while (state == st) {
+            String s = st.status;
+            long now = System.currentTimeMillis();
+            if (!s.equals(last) || now - lastBeat > 10000) {
+                android.util.Log.i("XrealLive", s + " | " + st.hz + " Hz | " + st.snapshot());
+                last = s;
+                lastBeat = now;
+            }
+            GlassesNet n = net;
+            String d = n != null ? n.describe() : "";
+            if (!d.equals(lastDiag)) {
+                for (String line : d.split("\n")) android.util.Log.i("XrealLive", "diag " + line);
+                lastDiag = d;
+            }
+            try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+        }
     }
 
     private static byte[] readAsset(AssetManager am, String path) {
