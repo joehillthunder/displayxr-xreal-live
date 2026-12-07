@@ -62,11 +62,11 @@ public final class MainActivity extends Activity {
         row.addView(open);
         col.addView(row);
 
-        // nubia/ZTE (Leia tablets) freeze background apps after ~1 min even with a foreground
+        // Some Android tablets' power managers freeze background apps after ~1 min even with a foreground
         // service, which stops the bridge: the app's own "Background running" must be Allowed.
         TextView bgNote = new TextView(this);
         bgNote.setText("If the view freezes after a minute: App info > Battery > Battery optimization > "
-                + "Background running > Allowed (nubia/ZTE power manager).");
+                + "Background running > Allowed (the tablet's power manager).");
         col.addView(bgNote);
         Button bg = new Button(this);
         bg.setText("Background settings");

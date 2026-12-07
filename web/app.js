@@ -34,7 +34,11 @@ const head = {
   rel: new THREE.Quaternion(),   // zero * raw: what the scene uses
   have: false, needCenter: true, hz: 0, status: '', t: 0,
 };
-function recenter() { head.needCenter = true; }
+function recenter() {
+  head.needCenter = true;
+  // When the bridge serves the page, also recenter the runtime rig it feeds (bridge --nav).
+  if (location.port === '8790') fetch('/recenter').catch(() => {});
+}
 function applyPose(q) {
   head.raw.set(q[0], q[1], q[2], q[3]);
   if (head.needCenter) {

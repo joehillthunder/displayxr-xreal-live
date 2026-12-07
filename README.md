@@ -67,11 +67,11 @@ javac -d out android/src/com/displayxr/xreallive/core/*.java android/desktop-tes
 java -cp out DesktopMain --web web --seconds 10      # or --sim
 ```
 
-**Verified on a Leia tablet** (nubia Pad 3D II, Android 13). With the XREAL One in the tablet's USB-C port, Android
+**Verified on a Leia tablet** (Android 13). With the XREAL One in the tablet's USB-C port, Android
 brings the glasses up as `eth0` (169.254.2.10, with DHCP from the glasses). The app binds to that network and streams at
 1000 Hz, and the page is woven in the DisplayXR Browser.
 
-**nubia/ZTE power manager:** it freezes background apps about a minute after they leave the screen, even with a
+**Tablet power manager:** the tablet's power manager freezes background apps about a minute after they leave the screen, even with a
 foreground service, and that freezes the live view. Set *App info > Battery > Battery optimization > Background
 running* to **Allowed** once. The app's **Background settings** button opens that page. Opening the app starts the
 bridge, and so does plugging in the glasses (USB_DEVICE_ATTACHED). The tablet has one USB-C port, so read
@@ -89,13 +89,26 @@ default) maps it to three.js head space. A wearer checked turn, nod and tilt on 
 - it measures gyro bias while the glasses are still at start, and keeps re-learning it whenever they are still;
 - it fuses with a Mahony filter (tilt corrected to gravity; yaw is gyro-only, because the in-frame magnetometer is unset);
 - it sends `{q:[x,y,z,w], hz, status, …}` over a WebSocket at 120 Hz and serves `web/` on the same port (8790);
-- `GET /status` returns one snapshot, and `--probe N` prints which axis is rotating, for checking axes on another unit.
+- `GET /status` returns one snapshot, and `--probe N` prints which axis is rotating, for checking axes on another unit;
+- with `--nav` it also feeds the head pose to the DisplayXR runtime as its **navigation pose** (see below).
+
+## Spectator view for any hosted app (`--nav`)
+
+`python bridge/xreal_bridge.py --nav` streams the wearer's head orientation to the runtime's `net_input` provider
+(loopback TCP 9427, wire protocol v1, `NAV` messages at 120 Hz). The runtime uses it as the navigation pose, so the
+SR panel's camera follows the wearer in every **hosted** OpenXR app, with no change to the app. The pose is rotation
+only (position sent as zero with the position bit set). **R** on the page also recenters the runtime rig.
+
+It needs DisplayXR runtime **2.75.0 or later** (NAV support, runtime PR #2971) and the provider's navigation setting
+on: `displayxr-cli input set net-input NAVIGATION 1`, or `DXR_INPUT_NET_INPUT_NAVIGATION=1` in the hosting
+process. Web pages and apps that set their own camera through `XR_DXR_view_rig` do not follow the navigation pose yet
+(an opt-in flag for that is being designed); this page keeps doing its own head tracking over the WebSocket.
 
 The same protocol is in the DisplayXR XR-glasses plug-in as the `xreal-one` IMU backend
 (`displayxr-glasses-plugin/src/drv_glasses/imu/imu_xreal_one.c`). There it world-locks DisplayXR apps shown on the
 glasses themselves.
 
-## Status (2026-12-06)
+## Status (2026-12-07)
 
 | | |
 |---|---|
@@ -103,5 +116,6 @@ glasses themselves.
 | Wearer's view, woven on Leia SR (Windows, 8K panel) | verified: `firstWoven`, runtime lease `weave: render`; a wearer confirmed all three rotation directions |
 | Glasses view | renders, mirrored correctly (checked in 2D with the simulated head); not yet checked by a wearer |
 | Android (DisplayXR Browser over LAN) | not tried: no Android device was attached |
-| Android app, glasses on the device (`android/`) | verified on a nubia Pad 3D II: glasses on `eth0`, IMU at 1000 Hz, page woven. Needs *Background running: Allowed* on nubia |
+| Android app, glasses on the device (`android/`) | verified on a Leia tablet (Android 13): glasses on `eth0`, IMU at 1000 Hz, page woven. Needs *Background running: Allowed* |
+| Spectator nav feed (`--nav`) | wire format checked against a strict mock `net_input` (handshake, 72-byte NAV frames, 113/s, recenter); not yet run against runtime 2.75.0 with the glasses |
 | Glasses video | the glasses were on a data-only port (no DisplayPort alt mode), so Windows saw no XREAL monitor. To show anything *in* the glasses, use a USB-C port with DisplayPort (this PC's USB4 port) |

@@ -8,6 +8,7 @@ page itself over HTTP, on one port.
     python xreal_bridge.py                 # glasses on this PC, page at http://localhost:8790/
     python xreal_bridge.py --sim           # no glasses: a scripted head sweep
     python xreal_bridge.py --probe 20      # print the dominant gyro axis per 0.25 s (axis check)
+    python xreal_bridge.py --nav           # also drive the DisplayXR runtime's navigation pose
 
 XREAL One / One Pro protocol (read off the wire, 2026-12-06): once plugged in, the glasses bring
 up a USB NCM network adapter (host 169.254.2.10, glasses 169.254.2.1) and stream fixed 134-byte
@@ -21,7 +22,7 @@ Output frame (sent to the page): three.js convention, x right, y up, z toward th
 the wearer looks down -z. `--axes` maps sensor axes onto it (default x,-y,-z: the IMU is x right,
 y down, z forward, and its accelerometer reads +g upward at rest).
 """
-import argparse, asyncio, base64, hashlib, json, math, mimetypes, os, socket, struct, sys, threading, time
+import argparse, asyncio, base64, hashlib, json, math, mimetypes, os, select, socket, struct, sys, threading, time
 
 FRAME = 134
 MAGIC = b"\x28\x36"
@@ -203,6 +204,82 @@ class Source(threading.Thread):
             time.sleep(0.004)
 
 
+# ---- DisplayXR runtime navigation feed (--nav) ---------------------------------------------------
+# The runtime's net_input provider (runtime PR #2971, with its NAVIGATION setting = 1) takes a rig
+# pose from a local process over loopback TCP. Feeding it the wearer's head orientation makes the
+# panel's camera follow the wearer in every hosted app: a spectator view, with no new DLL.
+# Wire format v1, as specified by displayxr-runtime scripts/net_input_feeder.py / net_input_proto.h.
+NAV_MAGIC, NAV_VERSION, MSG_NAV = 0x49525844, 1, 3          # "DXRI"
+NAV_HELLO = struct.Struct("<II")
+NAV_MSG = struct.Struct("<IB3xq13fI")
+assert NAV_MSG.size == 72
+NAV_POSITION_VALID, NAV_ORIENTATION_VALID = 1 << 0, 1 << 1
+
+
+class NavFeeder(threading.Thread):
+    """Streams the fused head pose to net_input as NAV messages. Frame F (+Y up, -Z forward,
+    gravity-aligned) is the bridge's output frame, so the quaternion goes across unchanged. The
+    XREAL One gives rotation only: position is sent as zeros with the position bit set, as the
+    protocol asks of a rotation-only source. Reconnects if the runtime is not running yet."""
+
+    def __init__(self, args, state):
+        super().__init__(daemon=True)
+        self.args, self.state = args, state
+
+    def run(self):
+        state = self.state
+        while True:
+            try:
+                state["nav"] = "connecting"
+                with socket.create_connection(("127.0.0.1", self.args.nav_port), timeout=3) as s:
+                    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    s.sendall(NAV_HELLO.pack(NAV_MAGIC, NAV_VERSION))
+                    hello = b""
+                    while len(hello) < NAV_HELLO.size:
+                        d = s.recv(NAV_HELLO.size - len(hello))
+                        if not d:
+                            raise ConnectionResetError
+                        hello += d
+                    magic, version = NAV_HELLO.unpack(hello)
+                    if magic != NAV_MAGIC or version != NAV_VERSION:
+                        state["nav"] = f"handshake mismatch (0x{magic:08x} v{version})"
+                        time.sleep(5.0)
+                        continue
+                    state["nav"] = "feeding"
+                    s.settimeout(2)
+                    self.feed(s)
+            except OSError as e:
+                state["nav"] = f"no runtime on 127.0.0.1:{self.args.nav_port} ({e.__class__.__name__}) - retrying"
+                time.sleep(1.0)
+
+    def feed(self, s):
+        period = 1.0 / self.args.nav_rate
+        prev_q, prev_t = None, None
+        while True:
+            while select.select([s], [], [], 0)[0]:   # provider may send HAPTIC frames back: drain
+                if s.recv(4096) == b"":
+                    raise ConnectionResetError
+            f = self.state["fusion"]
+            now = time.monotonic_ns()
+            if f.ready:
+                w, x, y, z = f.q
+                av = (0.0, 0.0, 0.0)
+                if prev_q is not None and now > prev_t:   # world-frame angular velocity from dq
+                    pw, px, py, pz = prev_q
+                    dw, dx, dy, dz = qmul((w, x, y, z), (pw, -px, -py, -pz))
+                    if dw < 0:
+                        dw, dx, dy, dz = -dw, -dx, -dy, -dz
+                    k = 2.0 / ((now - prev_t) * 1e-9)
+                    av = (dx*k, dy*k, dz*k)
+                prev_q, prev_t = (w, x, y, z), now
+                pkt = NAV_MSG.pack(MSG_NAV, NAV_POSITION_VALID | NAV_ORIENTATION_VALID, now,
+                                   0.0, 0.0, 0.0, x, y, z, w, 0.0, 0.0, 0.0, *av,
+                                   self.state["recenter"] & 0xFFFFFFFF)
+                s.sendall(pkt)
+                self.state["nav_sent"] = self.state.get("nav_sent", 0) + 1
+            time.sleep(period)
+
+
 # ---- HTTP + WebSocket on one port ----------------------------------------------------------------
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -235,6 +312,9 @@ async def handle(reader, writer, state, args):
     path = path.split("?", 1)[0]
     if path == "/status":
         body, ctype, code = json.dumps(snapshot(state)).encode(), "application/json", "200 OK"
+    elif path == "/recenter":   # the page's R key: also recenters the runtime rig under --nav
+        state["recenter"] += 1
+        body, ctype, code = json.dumps({"recenter": state["recenter"]}).encode(), "application/json", "200 OK"
     else:
         rel = "index.html" if path in ("/", "") else path.lstrip("/")
         full = os.path.normpath(os.path.join(WEB, rel))
@@ -261,7 +341,8 @@ def snapshot(state):
             "status": state["status"], "hz": state.get("hz", 0),
             "temp": round(raw[2], 1) if raw else None,
             "accel": [round(c, 2) for c in raw[1]] if raw else None,
-            "model": state["model"], "t": time.time()}
+            "model": state["model"], "nav": state.get("nav"), "nav_sent": state.get("nav_sent", 0),
+            "t": time.time()}
 
 
 async def ws_loop(reader, writer, state, args):
@@ -298,8 +379,11 @@ def lan_ips():
 
 
 async def main_async(args):
-    state = {"fusion": Fusion(), "status": "starting", "model": "simulated" if args.sim else "XREAL One"}
+    state = {"fusion": Fusion(), "status": "starting", "model": "simulated" if args.sim else "XREAL One",
+             "recenter": 0}
     Source(args, state).start()
+    if args.nav:
+        NavFeeder(args, state).start()
     if args.probe:
         await asyncio.sleep(args.probe)
         return
@@ -311,7 +395,8 @@ async def main_async(args):
         while True:
             await asyncio.sleep(5)
             s = snapshot(state)
-            print(f"  {s['status']}, {s['hz']} Hz, ready={s['ready']}", flush=True)
+            nav = f", runtime nav: {s['nav']} ({s['nav_sent']} sent)" if args.nav else ""
+            print(f"  {s['status']}, {s['hz']} Hz, ready={s['ready']}{nav}", flush=True)
 
 
 def main():
@@ -324,6 +409,11 @@ def main():
     ap.add_argument("--axes", default="x,-y,-z", help="sensor -> head axis map (signed permutation)")
     ap.add_argument("--sim", action="store_true", help="no glasses: scripted head motion")
     ap.add_argument("--probe", type=float, default=0, help="seconds: print gyro axis activity, no server")
+    ap.add_argument("--nav", action="store_true",
+                    help="also feed the head pose to the DisplayXR runtime's net_input as its navigation "
+                         "pose (spectator view for hosted apps; needs net_input NAVIGATION=1)")
+    ap.add_argument("--nav-port", type=int, default=9427, help="net_input loopback port")
+    ap.add_argument("--nav-rate", type=float, default=120, help="NAV messages per second")
     args = ap.parse_args()
     try:
         asyncio.run(main_async(args))
