@@ -117,5 +117,5 @@ glasses themselves.
 | Glasses view | renders, mirrored correctly (checked in 2D with the simulated head); not yet checked by a wearer |
 | Android (DisplayXR Browser over LAN) | not tried: no Android device was attached |
 | Android app, glasses on the device (`android/`) | verified on a Leia tablet (Android 13): glasses on `eth0`, IMU at 1000 Hz, page woven. Needs *Background running: Allowed* |
-| Spectator nav feed (`--nav`) | wire format checked against a strict mock `net_input` (handshake, 72-byte NAV frames, 113/s, recenter); not yet run against runtime 2.75.0 with the glasses |
+| Spectator nav feed (`--nav`) | run against runtime 2.75.0 (built from source) with an XREAL One: the feeder connects to `net_input` (proto v1) and the rig role moves to `Network navigation` in a hosted app. Not yet checked by watching the panel. |
 | Glasses video | the glasses were on a data-only port (no DisplayPort alt mode), so Windows saw no XREAL monitor. To show anything *in* the glasses, use a USB-C port with DisplayPort (this PC's USB4 port) |
